@@ -1,0 +1,15 @@
+# User uploaded documents
+/uploads/*
+!/uploads/.gitkeep
+
+# Database credentials
+/includes/db.php
+
+# Temporary database test file
+/test_db.php
+
+# Environment files
+.env
+
+# Database backups
+*.sql
