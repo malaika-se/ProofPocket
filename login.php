@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 
@@ -6,24 +5,20 @@ include "includes/db.php";
 
 $message = "";
 
+
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     $email = $_POST["email"];
     $password = $_POST["password"];
 
-    $sql = "SELECT * FROM user WHERE email = ?";
+    $sql = 'SELECT * FROM "user" WHERE email = ?';
 
-    $stmt = mysqli_prepare($conn, $sql);
+    $stmt = $conn->prepare($sql);
+    $stmt->execute([$email]);
 
-    mysqli_stmt_bind_param($stmt, "s", $email);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    mysqli_stmt_execute($stmt);
-
-    $result = mysqli_stmt_get_result($stmt);
-
-    if (mysqli_num_rows($result) == 1) {
-
-        $user = mysqli_fetch_assoc($result);
+    if ($user) {
 
         if (password_verify($password, $user["password"])) {
 
@@ -40,9 +35,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     } else {
         $message = "Account not found!";
     }
-
-    mysqli_stmt_close($stmt);
 }
+
 ?>
 
 <!DOCTYPE html>

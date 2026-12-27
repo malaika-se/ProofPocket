@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 
@@ -32,21 +31,17 @@ function getActiveSubscription($conn, $user_id, $today) {
             ORDER BY end_date DESC
             LIMIT 1";
 
-    $stmt = mysqli_prepare($conn, $sql);
+    try {
+        $stmt = $conn->prepare($sql);
+        $stmt->execute([$user_id, $today]);
 
-    if (!$stmt) {
+        $subscription = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $subscription ? $subscription : false;
+
+    } catch (PDOException $e) {
         return false;
     }
-
-    mysqli_stmt_bind_param($stmt, "is", $user_id, $today);
-    mysqli_stmt_execute($stmt);
-
-    $result = mysqli_stmt_get_result($stmt);
-    $subscription = mysqli_fetch_assoc($result);
-
-    mysqli_stmt_close($stmt);
-
-    return $subscription ? $subscription : false;
 }
 
 $active_subscription = getActiveSubscription(
@@ -72,56 +67,43 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $today
     );
 
-    // Schedule Premium to Standard downgrade
-    if ($action == "schedule_downgrade") {
+   // Schedule Premium to Standard downgrade
+if ($action == "schedule_downgrade") {
 
-        if (
-            $active_subscription &&
-            $active_subscription["plan_name"] == "Premium"
-        ) {
+    if (
+        $active_subscription &&
+        $active_subscription["plan_name"] == "Premium"
+    ) {
 
-            $sql = "UPDATE subscriptions
-                    SET next_plan_name = 'Standard',
-                        next_amount = 500.00
-                    WHERE id = ?
-                    AND user_id = ?
-                    AND status = 'active'";
+        $sql = "UPDATE subscriptions
+                SET next_plan_name = 'Standard',
+                    next_amount = 500.00
+                WHERE id = ?
+                AND user_id = ?
+                AND status = 'active'";
 
-            $stmt = mysqli_prepare($conn, $sql);
+        try {
+            $stmt = $conn->prepare($sql);
 
-            if ($stmt) {
+            $stmt->execute([
+                $active_subscription["id"],
+                $user_id
+            ]);
 
-                mysqli_stmt_bind_param(
-                    $stmt,
-                    "ii",
-                    $active_subscription["id"],
-                    $user_id
-                );
+            $_SESSION["payment_success"] =
+                "Your Standard downgrade has been scheduled for your next renewal.";
 
-                if (mysqli_stmt_execute($stmt)) {
+            header("Location: payment.php");
+            exit();
 
-                    $_SESSION["payment_success"] =
-                        "Your Standard downgrade has been scheduled for your next renewal.";
-
-                    mysqli_stmt_close($stmt);
-
-                    header("Location: payment.php");
-                    exit();
-
-                } else {
-                    $error = "Downgrade could not be scheduled.";
-                }
-
-                mysqli_stmt_close($stmt);
-
-            } else {
-                $error = "Database query failed.";
-            }
-
-        } else {
-            $error = "Downgrade is not available for your current plan.";
+        } catch (PDOException $e) {
+            $error = "Downgrade could not be scheduled.";
         }
+
+    } else {
+        $error = "Downgrade is not available for your current plan.";
     }
+}
 
     // Process card payment
     elseif ($action == "pay") {
@@ -231,155 +213,98 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
                     try {
 
-                        mysqli_begin_transaction($conn);
+                    $conn->beginTransaction();
 
-                        // Recheck current subscription
-                        $active_subscription = getActiveSubscription(
-                            $conn,
-                            $user_id,
-                            $today
-                        );
+// Recheck current subscription
+$active_subscription = getActiveSubscription(
+    $conn,
+    $user_id,
+    $today
+);
 
-                        // Only Standard to Premium upgrade is allowed
-                        if (
-                            $active_subscription &&
-                            $active_subscription["plan_name"] == "Premium"
-                        ) {
-                            throw new Exception("Premium is already active.");
-                        }
+// Only Standard to Premium upgrade is allowed
+if (
+    $active_subscription &&
+    $active_subscription["plan_name"] == "Premium"
+) {
+    throw new Exception("Premium is already active.");
+}
 
-                        if (
-                            $active_subscription &&
-                            (
-                                $active_subscription["plan_name"] != "Standard" ||
-                                $selected_plan != "Premium"
-                            )
-                        ) {
-                            throw new Exception("Invalid plan selection.");
-                        }
+if (
+    $active_subscription &&
+    (
+        $active_subscription["plan_name"] != "Standard" ||
+        $selected_plan != "Premium"
+    )
+) {
+    throw new Exception("Invalid plan selection.");
+}
 
-                        // End old Standard plan during immediate upgrade
-                        if ($active_subscription) {
+// End old Standard plan during immediate upgrade
+if ($active_subscription) {
 
-                            $old_id = $active_subscription["id"];
+    $old_id = $active_subscription["id"];
 
-                            $sql = "UPDATE subscriptions
-                                    SET status = 'upgraded'
-                                    WHERE id = ?
-                                    AND user_id = ?
-                                    AND status = 'active'";
+    $sql = "UPDATE subscriptions
+            SET status = 'upgraded'
+            WHERE id = ?
+            AND user_id = ?
+            AND status = 'active'";
 
-                            $stmt = mysqli_prepare($conn, $sql);
+    $stmt = $conn->prepare($sql);
+    $stmt->execute([$old_id, $user_id]);
+}
 
-                            if (!$stmt) {
-                                throw new Exception("Old subscription update failed.");
-                            }
+// Insert payment record
+$sql = "INSERT INTO payments
+        (user_id, amount, currency, payment_method,
+         payment_type, transaction_ref, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        RETURNING id";
 
-                            mysqli_stmt_bind_param(
-                                $stmt,
-                                "ii",
-                                $old_id,
-                                $user_id
-                            );
+$stmt = $conn->prepare($sql);
 
-                            if (!mysqli_stmt_execute($stmt)) {
-                                throw new Exception("Old subscription update failed.");
-                            }
+$stmt->execute([
+    $user_id,
+    $amount,
+    $currency,
+    $payment_method,
+    $payment_type,
+    $transaction_ref,
+    $status
+]);
 
-                            mysqli_stmt_close($stmt);
-                        }
+$payment_id = $stmt->fetchColumn();
 
-                        // Insert payment record
-                        $sql = "INSERT INTO payments
-                                (user_id, amount, currency, payment_method,
-                                 payment_type, transaction_ref, status)
-                                VALUES (?, ?, ?, ?, ?, ?, ?)";
+// Create new subscription
+$sql = "INSERT INTO subscriptions
+        (user_id, plan_name, amount, status,
+         start_date, end_date)
+        VALUES (?, ?, ?, ?, ?, ?)
+        RETURNING id";
 
-                        $stmt = mysqli_prepare($conn, $sql);
+$stmt = $conn->prepare($sql);
 
-                        if (!$stmt) {
-                            throw new Exception("Payment query failed.");
-                        }
+$stmt->execute([
+    $user_id,
+    $selected_plan,
+    $amount,
+    "active",
+    $start_date,
+    $end_date
+]);
 
-                        mysqli_stmt_bind_param(
-                            $stmt,
-                            "idsssss",
-                            $user_id,
-                            $amount,
-                            $currency,
-                            $payment_method,
-                            $payment_type,
-                            $transaction_ref,
-                            $status
-                        );
+$subscription_id = $stmt->fetchColumn();
 
-                        if (!mysqli_stmt_execute($stmt)) {
-                            throw new Exception("Payment could not be saved.");
-                        }
+// Link payment to subscription
+$sql = "UPDATE payments
+        SET subscription_id = ?
+        WHERE id = ?";
 
-                        $payment_id = mysqli_insert_id($conn);
+$stmt = $conn->prepare($sql);
+$stmt->execute([$subscription_id, $payment_id]);
 
-                        mysqli_stmt_close($stmt);
-
-                        // Create new subscription
-                        $sql = "INSERT INTO subscriptions
-                                (user_id, plan_name, amount, status,
-                                 start_date, end_date)
-                                VALUES (?, ?, ?, ?, ?, ?)";
-
-                        $stmt = mysqli_prepare($conn, $sql);
-
-                        if (!$stmt) {
-                            throw new Exception("Subscription query failed.");
-                        }
-
-                        $plan_name = $selected_plan;
-                        $subscription_status = "active";
-
-                        mysqli_stmt_bind_param(
-                            $stmt,
-                            "isdsss",
-                            $user_id,
-                            $plan_name,
-                            $amount,
-                            $subscription_status,
-                            $start_date,
-                            $end_date
-                        );
-
-                        if (!mysqli_stmt_execute($stmt)) {
-                            throw new Exception("Subscription could not be created.");
-                        }
-
-                        $subscription_id = mysqli_insert_id($conn);
-
-                        mysqli_stmt_close($stmt);
-
-                        // Link payment to subscription
-                        $sql = "UPDATE payments
-                                SET subscription_id = ?
-                                WHERE id = ?";
-
-                        $stmt = mysqli_prepare($conn, $sql);
-
-                        if (!$stmt) {
-                            throw new Exception("Payment linking failed.");
-                        }
-
-                        mysqli_stmt_bind_param(
-                            $stmt,
-                            "ii",
-                            $subscription_id,
-                            $payment_id
-                        );
-
-                        if (!mysqli_stmt_execute($stmt)) {
-                            throw new Exception("Payment linking failed.");
-                        }
-
-                        mysqli_stmt_close($stmt);
-
-                        mysqli_commit($conn);
+$conn->commit();
 
                         $_SESSION["payment_success"] =
                             "Demo payment successful! Your " .
@@ -391,11 +316,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
                     } catch (Exception $e) {
 
-                        mysqli_rollback($conn);
+    if ($conn->inTransaction()) {
+        $conn->rollBack();
+    }
 
-                        $error = "Payment could not be completed. Please try again.";
-                    }
-                }
+    $error = "Payment could not be completed. Please try again.";
+}
             }
         }
     }

@@ -1,0 +1,6 @@
+.git
+.env
+.gitignore
+includes/test_resend.php
+test_db.php
+uploads/*

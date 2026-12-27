@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 
@@ -60,31 +59,26 @@ if ($category == "Other") {
 
         else {
 
-            // CHECK USER SUBSCRIPTION
+        // CHECK USER SUBSCRIPTION
 
-            $today = date("Y-m-d");
-            $current_plan = "Free";
+$today = date("Y-m-d");
+$current_plan = "Free";
 
-            $sql = "SELECT plan_name FROM subscriptions
-                    WHERE user_id = ?
-                    AND status = 'active'
-                    AND end_date >= ?
-                    ORDER BY end_date DESC
-                    LIMIT 1";
+$sql = "SELECT plan_name FROM subscriptions
+        WHERE user_id = ?
+        AND status = 'active'
+        AND end_date >= ?
+        ORDER BY end_date DESC
+        LIMIT 1";
 
-            $stmt = mysqli_prepare($conn, $sql);
-            mysqli_stmt_bind_param($stmt, "is", $user_id, $today);
-            mysqli_stmt_execute($stmt);
+$stmt = $conn->prepare($sql);
+$stmt->execute([$user_id, $today]);
 
-            $plan_result = mysqli_stmt_get_result($stmt);
+$plan = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            if ($plan = mysqli_fetch_assoc($plan_result)) {
-                $current_plan = $plan["plan_name"];
-            }
-
-            mysqli_stmt_close($stmt);
-
-
+if ($plan) {
+    $current_plan = $plan["plan_name"];
+}
             // STORAGE LIMITS
 
             $storage_limits = [
@@ -98,27 +92,24 @@ if ($category == "Other") {
                 : $storage_limits["Free"];
 
 
-            // CALCULATE EXISTING STORAGE
+           // CALCULATE EXISTING STORAGE
 
-            $storage_used = 0;
+$storage_used = 0;
 
-            $sql = "SELECT file_name FROM documents WHERE user_id = ?";
-            $stmt = mysqli_prepare($conn, $sql);
-            mysqli_stmt_bind_param($stmt, "i", $user_id);
-            mysqli_stmt_execute($stmt);
+$sql = "SELECT file_name FROM documents WHERE user_id = ?";
+$stmt = $conn->prepare($sql);
+$stmt->execute([$user_id]);
 
-            $files_result = mysqli_stmt_get_result($stmt);
+$files = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-            while ($file = mysqli_fetch_assoc($files_result)) {
+foreach ($files as $file) {
 
-                $existing_file = "uploads/" . $file["file_name"];
+    $existing_file = "uploads/" . $file["file_name"];
 
-                if (file_exists($existing_file)) {
-                    $storage_used += filesize($existing_file);
-                }
-            }
-
-            mysqli_stmt_close($stmt);
+    if (file_exists($existing_file)) {
+        $storage_used += filesize($existing_file);
+    }
+}
 
 
             // CHECK NEW FILE SIZE
@@ -146,53 +137,39 @@ if ($category == "Other") {
             )) {
 
                 $sql = "INSERT INTO documents
-                        (user_id, document_name, category, file_name, expiry_date)
-                        VALUES (?, ?, ?, ?, ?)";
+        (user_id, document_name, category, file_name, expiry_date)
+        VALUES (?, ?, ?, ?, ?)";
 
-                $stmt = mysqli_prepare($conn, $sql);
+try {
 
-                if ($stmt) {
+    $stmt = $conn->prepare($sql);
 
-                    mysqli_stmt_bind_param(
-                        $stmt,
-                        "issss",
-                        $user_id,
-                        $document_name,
-                        $category,
-                        $new_file_name,
-                        $expiry_date
-                    );
+    $stmt->execute([
+        $user_id,
+        $document_name,
+        $category,
+        $new_file_name,
+        $expiry_date
+    ]);
 
-                    if (mysqli_stmt_execute($stmt)) {
+    $message = "Your document has been uploaded successfully!";
 
-                        $message = "Your document has been uploaded successfully!";
+} catch (PDOException $e) {
 
-                    } else {
+    unlink($upload_folder . $new_file_name);
 
-                        unlink($upload_folder . $new_file_name);
+    $message = "Unable to save your document. Please try again.";
+    $message_type = "error";
+}
 
-                        $message = "Unable to save your document. Please try again.";
-                        $message_type = "error";
-
-                    }
-
-                    mysqli_stmt_close($stmt);
-
-                } else {
+                                } else {
 
                     unlink($upload_folder . $new_file_name);
 
-                    $message = "Something went wrong. Please try again.";
+                    $message = "File upload failed. Please try again.";
                     $message_type = "error";
 
                 }
-
-                       } else {
-
-                $message = "File upload failed. Please try again.";
-                $message_type = "error";
-
-            }
             }
         }
     }

@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 
@@ -14,11 +13,10 @@ $user_id = $_SESSION["user_id"];
 // DOCUMENT EXPIRY CALCULATIONS
 
 $sql = "SELECT * FROM documents WHERE user_id = ?";
-$stmt = mysqli_prepare($conn, $sql);
-mysqli_stmt_bind_param($stmt, "i", $user_id);
-mysqli_stmt_execute($stmt);
+$stmt = $conn->prepare($sql);
+$stmt->execute([$user_id]);
 
-$result = mysqli_stmt_get_result($stmt);
+$documents = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $today = date("Y-m-d");
 $soon = date("Y-m-d", strtotime("+30 days"));
@@ -27,7 +25,7 @@ $expired = 0;
 $expiring_soon = 0;
 $valid = 0;
 
-while ($document = mysqli_fetch_assoc($result)) {
+foreach ($documents as $document) {
 
     if (!empty($document["expiry_date"])) {
 
@@ -40,8 +38,6 @@ while ($document = mysqli_fetch_assoc($result)) {
         }
     }
 }
-
-mysqli_stmt_close($stmt);
 
 
 // SUBSCRIPTION AND STORAGE CHECK
@@ -66,13 +62,12 @@ $sql = "SELECT plan_name, end_date, next_plan_name
         ORDER BY end_date DESC
         LIMIT 1";
 
-$stmt = mysqli_prepare($conn, $sql);
-mysqli_stmt_bind_param($stmt, "is", $user_id, $today);
-mysqli_stmt_execute($stmt);
+$stmt = $conn->prepare($sql);
+$stmt->execute([$user_id, $today]);
 
-$subscription_result = mysqli_stmt_get_result($stmt);
+$subscription = $stmt->fetch(PDO::FETCH_ASSOC);
 
-if ($subscription = mysqli_fetch_assoc($subscription_result)) {
+if ($subscription) {
 
     $current_plan = $subscription["plan_name"];
     $subscription_end_date = $subscription["end_date"];
@@ -86,21 +81,18 @@ if ($subscription = mysqli_fetch_assoc($subscription_result)) {
     }
 }
 
-mysqli_stmt_close($stmt);
-
 
 // CALCULATE USED STORAGE
 
 $storage_used = 0;
 
 $sql = "SELECT file_name FROM documents WHERE user_id = ?";
-$stmt = mysqli_prepare($conn, $sql);
-mysqli_stmt_bind_param($stmt, "i", $user_id);
-mysqli_stmt_execute($stmt);
+$stmt = $conn->prepare($sql);
+$stmt->execute([$user_id]);
 
-$storage_result = mysqli_stmt_get_result($stmt);
+$files = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-while ($file = mysqli_fetch_assoc($storage_result)) {
+foreach ($files as $file) {
 
     $file_path = "uploads/" . $file["file_name"];
 
@@ -109,13 +101,12 @@ while ($file = mysqli_fetch_assoc($storage_result)) {
     }
 }
 
-mysqli_stmt_close($stmt);
-
 $storage_remaining = max(0, $storage_limit - $storage_used);
 
 $storage_percentage = ($storage_limit > 0)
     ? min(100, ($storage_used / $storage_limit) * 100)
     : 0;
+
 
 // DOCUMENT EXPIRY NOTIFICATIONS
 
@@ -138,13 +129,12 @@ if (!empty($reminder_days)) {
             AND expiry_date >= ?
             ORDER BY expiry_date ASC";
 
-    $stmt = mysqli_prepare($conn, $sql);
-    mysqli_stmt_bind_param($stmt, "is", $user_id, $today);
-    mysqli_stmt_execute($stmt);
+    $stmt = $conn->prepare($sql);
+    $stmt->execute([$user_id, $today]);
 
-    $notification_result = mysqli_stmt_get_result($stmt);
+    $notification_documents = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    while ($document = mysqli_fetch_assoc($notification_result)) {
+    foreach ($notification_documents as $document) {
 
         $expiry_timestamp = strtotime($document["expiry_date"]);
         $today_timestamp = strtotime($today);
@@ -162,12 +152,10 @@ if (!empty($reminder_days)) {
             ];
         }
     }
-
-    mysqli_stmt_close($stmt);
 }
 
-
 ?>
+
 
 <!DOCTYPE html>
 <html lang="en">

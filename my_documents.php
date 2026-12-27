@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 
@@ -15,28 +14,28 @@ $search = "";
 
 $sql = "SELECT * FROM documents WHERE user_id = ?";
 
+$params = [$user_id];
+
 if (isset($_GET["search"]) && !empty(trim($_GET["search"]))) {
+
     $search = trim($_GET["search"]);
 
-    $sql .= " AND (document_name LIKE ? OR category LIKE ?)";
+    $sql .= " AND (document_name ILIKE ? OR category ILIKE ?)";
+
+    $search_value = "%" . $search . "%";
+
+    $params[] = $search_value;
+    $params[] = $search_value;
 }
 
 $sql .= " ORDER BY uploaded_at DESC";
 
-$stmt = mysqli_prepare($conn, $sql);
+$stmt = $conn->prepare($sql);
+$stmt->execute($params);
 
-if ($search != "") {
-    $search_value = "%" . $search . "%";
-
-    mysqli_stmt_bind_param($stmt, "iss", $user_id, $search_value, $search_value);
-} else {
-    mysqli_stmt_bind_param($stmt, "i", $user_id);
-}
-
-mysqli_stmt_execute($stmt);
-
-$result = mysqli_stmt_get_result($stmt);
+$documents = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
+
 
 <!DOCTYPE html>
 <html lang="en">
@@ -72,9 +71,9 @@ $result = mysqli_stmt_get_result($stmt);
 
         </form>
 
-        <?php if (mysqli_num_rows($result) > 0) { ?>
+        <?php if (count($documents) > 0) { ?>
 
-            <?php while ($document = mysqli_fetch_assoc($result)) { ?>
+            <?php foreach ($documents as $document) { ?>
 
                 <div class="document-card">
 
@@ -119,10 +118,5 @@ $result = mysqli_stmt_get_result($stmt);
 
     </div>
 </section>
-
 </body>
 </html>
-
-<?php
-mysqli_stmt_close($stmt);
-?>

@@ -6,6 +6,7 @@
 /includes/db.php
 
 # Temporary database test file
+/includes/test_resend.php
 /test_db.php
 
 # Environment files

@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 
@@ -11,22 +10,21 @@ if (!isset($_SESSION["user_id"])) {
 
 $user_id = $_SESSION["user_id"];
 
-if (!isset($_GET["category"])) {
+if (!isset($_GET["name"])) {
     header("Location: my_vault.php");
     exit();
 }
 
-$category = $_GET["category"];
+$document_name = $_GET["name"];
 
 $sql = "SELECT * FROM documents
-        WHERE user_id = ? AND category = ?
+        WHERE user_id = ? AND document_name = ?
         ORDER BY uploaded_at DESC";
 
-$stmt = mysqli_prepare($conn, $sql);
-mysqli_stmt_bind_param($stmt, "is", $user_id, $category);
-mysqli_stmt_execute($stmt);
+$stmt = $conn->prepare($sql);
+$stmt->execute([$user_id, $document_name]);
 
-$result = mysqli_stmt_get_result($stmt);
+$documents = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
 <!DOCTYPE html>
@@ -34,7 +32,7 @@ $result = mysqli_stmt_get_result($stmt);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo htmlspecialchars($category); ?> - ProofPocket</title>
+    <title><?php echo htmlspecialchars($document_name); ?> - ProofPocket</title>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -44,15 +42,15 @@ $result = mysqli_stmt_get_result($stmt);
 
         <a href="dashboard.php" class="login-logo">ProofPocket</a>
 
-        <h1><?php echo htmlspecialchars($category); ?> Folder</h1>
+        <h1><?php echo htmlspecialchars($document_name); ?> Folder</h1>
 
         <p class="login-subtitle">
             Documents stored in this folder.
         </p>
 
-        <?php if (mysqli_num_rows($result) > 0) { ?>
+        <?php if (count($documents) > 0) { ?>
 
-            <?php while ($document = mysqli_fetch_assoc($result)) { ?>
+            <?php foreach ($documents as $document) { ?>
 
                 <div class="document-card">
 
@@ -118,10 +116,5 @@ $result = mysqli_stmt_get_result($stmt);
 
     </div>
 </section>
-
 </body>
 </html>
-
-<?php
-mysqli_stmt_close($stmt);
-?>

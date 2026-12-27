@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 
@@ -10,19 +9,16 @@ if (!isset($_SESSION["user_id"])) {
 }
 
 $user_id = $_SESSION["user_id"];
-
-$sql = "SELECT category, COUNT(*) AS total
+$sql = "SELECT document_name, COUNT(*) AS total
         FROM documents
         WHERE user_id = ?
-        GROUP BY category";
+        GROUP BY document_name
+        ORDER BY document_name ASC";
 
-$stmt = mysqli_prepare($conn, $sql);
+$stmt = $conn->prepare($sql);
+$stmt->execute([$user_id]);
 
-mysqli_stmt_bind_param($stmt, "i", $user_id);
-
-mysqli_stmt_execute($stmt);
-
-$result = mysqli_stmt_get_result($stmt);
+$folders = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
 <!DOCTYPE html>
@@ -48,11 +44,11 @@ $result = mysqli_stmt_get_result($stmt);
 
         <div class="vault-folders">
 
-            <?php if (mysqli_num_rows($result) > 0) { ?>
+            <?php if (count($folders) > 0) { ?>
 
-                <?php while ($folder = mysqli_fetch_assoc($result)) { ?>
+                <?php foreach ($folders as $folder) { ?>
 
-                    <a href="view_folder.php?category=<?php echo urlencode($folder['category']); ?>"
+                    <a href="view_folder.php?name=<?php echo urlencode($folder['document_name']); ?>"
                        class="vault-folder-link">
 
                         <div class="vault-folder">
@@ -60,7 +56,7 @@ $result = mysqli_stmt_get_result($stmt);
                             <div class="folder-icon">📁</div>
 
                             <h3>
-                                <?php echo htmlspecialchars($folder["category"]); ?>
+                                <?php echo htmlspecialchars($folder["document_name"]); ?>
                             </h3>
 
                             <p>
@@ -89,10 +85,5 @@ $result = mysqli_stmt_get_result($stmt);
 
     </div>
 </section>
-
 </body>
 </html>
-
-<?php
-mysqli_stmt_close($stmt);
-?>

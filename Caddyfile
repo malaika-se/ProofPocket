@@ -1,0 +1,9 @@
+﻿:{$PORT:80} {
+    root * /app
+
+    @private path /.env* /.git/* /includes/* /test_db.php /Dockerfile /Caddyfile /.dockerignore
+    respond @private 404
+
+    encode zstd gzip
+    php_server
+}

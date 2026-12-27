@@ -1,4 +1,3 @@
-
 <?php
 include "includes/db.php";
 
@@ -16,29 +15,30 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     } else {
 
         $hashed_password = password_hash($password, PASSWORD_DEFAULT);
+$sql = 'INSERT INTO "user" (full_name, email, password)
+        VALUES (?, ?, ?)';
 
-        $sql = "INSERT INTO user (full_name, email, password)
-                VALUES (?, ?, ?)";
+try {
 
-        $stmt = mysqli_prepare($conn, $sql);
+    $stmt = $conn->prepare($sql);
 
-        mysqli_stmt_bind_param(
-            $stmt,
-            "sss",
-            $name,
-            $email,
-            $hashed_password
-        );
+    if ($stmt->execute([$name, $email, $hashed_password])) {
+        $message = "Account created successfully!";
+    }
 
-        if (mysqli_stmt_execute($stmt)) {
-            $message = "Account created successfully!";
-        } else {
-            $message = "This email may already be registered.";
-        }
+} catch (PDOException $e) {
 
-        mysqli_stmt_close($stmt);
+    if ($e->getCode() == "23505") {
+        $message = "This email may already be registered.";
+    } else {
+        $message = "Unable to create account. Please try again.";
+    }
+
+}
     }
 }
+
+
 ?>
 
 <!DOCTYPE html>
