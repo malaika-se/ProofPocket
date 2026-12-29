@@ -326,7 +326,7 @@ $conn->commit();
         }
     }
 }
-
+}
 // Refresh subscription
 $active_subscription = getActiveSubscription(
     $conn,
