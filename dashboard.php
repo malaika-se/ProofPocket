@@ -86,20 +86,15 @@ if ($subscription) {
 
 $storage_used = 0;
 
-$sql = "SELECT file_name FROM documents WHERE user_id = ?";
+$sql = "SELECT COALESCE(SUM(OCTET_LENGTH(file_data)), 0)
+        AS total_storage
+        FROM documents
+        WHERE user_id = ?";
+
 $stmt = $conn->prepare($sql);
 $stmt->execute([$user_id]);
 
-$files = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-foreach ($files as $file) {
-
-    $file_path = "uploads/" . $file["file_name"];
-
-    if (file_exists($file_path)) {
-        $storage_used += filesize($file_path);
-    }
-}
+$storage_used = (int) $stmt->fetchColumn();
 
 $storage_remaining = max(0, $storage_limit - $storage_used);
 

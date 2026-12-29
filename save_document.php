@@ -92,25 +92,19 @@ if ($plan) {
                 : $storage_limits["Free"];
 
 
-           // CALCULATE EXISTING STORAGE
+         // CALCULATE EXISTING STORAGE
 
 $storage_used = 0;
 
-$sql = "SELECT file_name FROM documents WHERE user_id = ?";
+$sql = "SELECT COALESCE(SUM(OCTET_LENGTH(file_data)), 0)
+        AS total_storage
+        FROM documents
+        WHERE user_id = ?";
+
 $stmt = $conn->prepare($sql);
 $stmt->execute([$user_id]);
 
-$files = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-foreach ($files as $file) {
-
-    $existing_file = "uploads/" . $file["file_name"];
-
-    if (file_exists($existing_file)) {
-        $storage_used += filesize($existing_file);
-    }
-}
-
+$storage_used = (int) $stmt->fetchColumn();
 
             // CHECK NEW FILE SIZE
 
@@ -123,53 +117,44 @@ foreach ($files as $file) {
 
             } else {
 
-            $upload_folder = "uploads/";
-
-            if (!is_dir($upload_folder)) {
-                mkdir($upload_folder, 0755, true);
-            }
-
             $new_file_name = uniqid("doc_", true) . "." . $file_extension;
 
-            if (move_uploaded_file(
-                $temp_name,
-                $upload_folder . $new_file_name
-            )) {
+$file_data = file_get_contents($temp_name);
 
-                $sql = "INSERT INTO documents
-        (user_id, document_name, category, file_name, expiry_date)
-        VALUES (?, ?, ?, ?, ?)";
+if ($file_data !== false) {
 
-try {
+    $mime_type = mime_content_type($temp_name);
 
-    $stmt = $conn->prepare($sql);
+    $sql = "INSERT INTO documents
+            (user_id, document_name, category, file_name, expiry_date, file_data)
+            VALUES (?, ?, ?, ?, ?, ?)";
 
-    $stmt->execute([
-        $user_id,
-        $document_name,
-        $category,
-        $new_file_name,
-        $expiry_date
-    ]);
+    try {
 
-    $message = "Your document has been uploaded successfully!";
+        $stmt = $conn->prepare($sql);
 
-} catch (PDOException $e) {
+        $stmt->bindValue(1, $user_id, PDO::PARAM_INT);
+        $stmt->bindValue(2, $document_name, PDO::PARAM_STR);
+        $stmt->bindValue(3, $category, PDO::PARAM_STR);
+        $stmt->bindValue(4, $new_file_name, PDO::PARAM_STR);
+        $stmt->bindValue(5, $expiry_date, $expiry_date === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $stmt->bindValue(6, $file_data, PDO::PARAM_LOB);
 
-    unlink($upload_folder . $new_file_name);
+        $stmt->execute();
 
-    $message = "Unable to save your document. Please try again.";
+        $message = "Your document has been uploaded successfully!";
+
+    } catch (PDOException $e) {
+
+        $message = "Unable to save your document. Please try again.";
+        $message_type = "error";
+    }
+
+} else {
+
+    $message = "File upload failed. Please try again.";
     $message_type = "error";
 }
-
-                                } else {
-
-                    unlink($upload_folder . $new_file_name);
-
-                    $message = "File upload failed. Please try again.";
-                    $message_type = "error";
-
-                }
             }
         }
     }

@@ -97,8 +97,8 @@ $documents = $stmt->fetchAll(PDO::FETCH_ASSOC);
     ?>
 
 </p>
-                    <a href="uploads/<?php echo rawurlencode($document["file_name"]); ?>"
-                       target="_blank">View Document</a>
+                <a href="view_document.php?id=<?php echo (int) $document["id"]; ?>"
+                target="_blank">View Document</a>
 
                 </div>
 
